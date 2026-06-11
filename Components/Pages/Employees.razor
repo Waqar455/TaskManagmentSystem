@@ -1,0 +1,383 @@
+@page "/employees"
+@using Microsoft.EntityFrameworkCore
+@using TaskManagmentSystem.Data
+@using TaskManagmentSystem.Models
+@inject TaskDbContext DbContext
+
+<PageTitle>Employees - TaskFlow</PageTitle>
+
+<div class="container-fluid py-4">
+    <!-- Header Row -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h2 fw-bold text-slate-800 m-0">Employees Directory</h1>
+            <p class="text-secondary m-0">Manage workforce, view performance analytics and workloads.</p>
+        </div>
+        <button class="btn btn-premium d-flex align-items-center gap-2" @onclick="OpenAddModal">
+            <i class="bi bi-person-plus-fill"></i> Add Employee
+        </button>
+    </div>
+
+    <!-- Employees List -->
+    <div class="glass-card">
+        @if (employees == null)
+        {
+            <div class="text-center py-5">
+                <div class="spinner-border text-primary" role="status"></div>
+                <p class="mt-3 text-secondary">Loading employees database...</p>
+            </div>
+        }
+        else if (employees.Count == 0)
+        {
+            <div class="text-center py-5">
+                <i class="bi bi-people text-secondary" style="font-size: 3rem;"></i>
+                <h3 class="mt-3 fw-bold">No Employees Found</h3>
+                <p class="text-secondary">Start by adding your team members to assign tasks.</p>
+                <button class="btn btn-premium mt-3" @onclick="OpenAddModal">Add Employee</button>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table premium-table">
+                    <thead>
+                        <tr>
+                            <th>Employee</th>
+                            <th>Department</th>
+                            <th>Active Tasks</th>
+                            <th>Delayed Tasks</th>
+                            <th>On-Time Rate</th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var emp in employees)
+                        {
+                            var totalTasks = emp.Tasks.Count;
+                            var activeTasks = emp.Tasks.Count(t => t.Status == TaskItemStatus.Todo || t.Status == TaskItemStatus.InProgress);
+                            var delayedTasks = emp.Tasks.Count(t => t.Status == TaskItemStatus.Delayed || (t.Status != TaskItemStatus.Completed && DateTime.Now > t.DueDate));
+                            
+                            var completedTasks = emp.Tasks.Where(t => t.Status == TaskItemStatus.Completed).ToList();
+                            var onTimeCompleted = completedTasks.Count(t => t.CompletedDate <= t.DueDate);
+                            var onTimeRate = completedTasks.Count > 0 
+                                ? (int)Math.Round((double)onTimeCompleted / completedTasks.Count * 100) 
+                                : 100;
+
+                            <tr>
+                                <td>
+                                    <div class="d-flex align-items-center gap-3">
+                                        <div class="stat-icon stat-icon-blue" style="width: 40px; height: 40px; font-size: 1.1rem; font-weight: bold;">
+                                            @GetInitials(emp.Name)
+                                        </div>
+                                        <div>
+                                            <h6 class="fw-bold mb-0">@emp.Name</h6>
+                                            <small class="text-muted">@emp.Email</small>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark px-3 py-2 border">@emp.Department</span>
+                                </td>
+                                <td>
+                                    <span class="fw-semibold text-slate-700">@activeTasks</span> <small class="text-muted">/ @totalTasks total</small>
+                                </td>
+                                <td>
+                                    @if (delayedTasks > 0)
+                                    {
+                                        <span class="badge badge-delayed">@delayedTasks Delayed</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-success fw-medium"><i class="bi bi-check-circle-fill me-1"></i> None</span>
+                                    }
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress" style="width: 80px; height: 6px; border-radius: 3px;">
+                                            <div class="progress-bar @(onTimeRate >= 80 ? "bg-success" : onTimeRate >= 50 ? "bg-warning" : "bg-danger")" 
+                                                 role="progressbar" 
+                                                 style="width: @(onTimeRate)%;" 
+                                                 aria-valuenow="@onTimeRate" 
+                                                 aria-valuemin="0" 
+                                                 aria-valuemax="100">
+                                            </div>
+                                        </div>
+                                        <span class="fw-bold">@onTimeRate%</span>
+                                    </div>
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-inline-flex gap-2">
+                                        <button class="btn btn-sm btn-outline-primary" title="View Details" @onclick="() => ViewEmployeeDetails(emp)">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-secondary" title="Edit" @onclick="() => OpenEditModal(emp)">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger" title="Delete" @onclick="() => ConfirmDelete(emp)">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+<!-- Add/Edit Employee Modal -->
+@if (showFormModal)
+{
+    <div class="modal fade show d-block premium-modal" tabindex="-1" style="background-color: rgba(15,23,42,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0">
+                <EditForm Model="editingEmployee" OnValidSubmit="SaveEmployee">
+                    <DataAnnotationsValidator />
+                    <div class="modal-header bg-light">
+                        <h5 class="modal-title fw-bold">@(editingEmployee.Id == 0 ? "Add New Employee" : "Edit Employee Details")</h5>
+                        <button type="button" class="btn-close" @onclick="CloseFormModal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label for="empName" class="form-label fw-bold small text-uppercase">Full Name</label>
+                            <InputText id="empName" class="form-control premium-input" @bind-Value="editingEmployee.Name" placeholder="e.g., Alice Johnson" />
+                            <ValidationMessage For="@(() => editingEmployee.Name)" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="empEmail" class="form-label fw-bold small text-uppercase">Email Address</label>
+                            <InputText id="empEmail" type="email" class="form-control premium-input" @bind-Value="editingEmployee.Email" placeholder="e.g., alice@company.com" />
+                            <ValidationMessage For="@(() => editingEmployee.Email)" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="empDept" class="form-label fw-bold small text-uppercase">Department</label>
+                            <InputSelect id="empDept" class="form-select premium-input" @bind-Value="editingEmployee.Department">
+                                <option value="">Select Department...</option>
+                                <option value="Engineering">Engineering</option>
+                                <option value="Design">Design</option>
+                                <option value="Product">Product</option>
+                                <option value="Marketing">Marketing</option>
+                                <option value="HR">HR</option>
+                                <option value="Operations">Operations</option>
+                            </InputSelect>
+                            <ValidationMessage For="@(() => editingEmployee.Department)" />
+                        </div>
+                    </div>
+                    <div class="modal-footer bg-light">
+                        <button type="button" class="btn btn-premium-secondary" @onclick="CloseFormModal">Cancel</button>
+                        <button type="submit" class="btn btn-premium">Save Changes</button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Detail View Modal -->
+@if (showDetailModal && selectedEmployee != null)
+{
+    <div class="modal fade show d-block premium-modal" tabindex="-1" style="background-color: rgba(15,23,42,0.5);">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold">Employee Task Card - @selectedEmployee.Name</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDetailModal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row align-items-center mb-4">
+                        <div class="col-md-auto mb-3 mb-md-0">
+                            <div class="stat-icon stat-icon-blue d-inline-flex" style="width: 70px; height: 70px; font-size: 2rem; font-weight: bold;">
+                                @GetInitials(selectedEmployee.Name)
+                            </div>
+                        </div>
+                        <div class="col">
+                            <h3 class="fw-bold mb-1">@selectedEmployee.Name</h3>
+                            <p class="text-secondary mb-0">
+                                <span class="badge bg-light text-dark px-3 py-2 border me-2"><i class="bi bi-tag-fill me-1 text-primary"></i>@selectedEmployee.Department</span>
+                                <i class="bi bi-envelope me-1"></i>@selectedEmployee.Email
+                            </p>
+                        </div>
+                    </div>
+
+                    <h5 class="fw-bold mb-3">Assigned Tasks (@selectedEmployee.Tasks.Count)</h5>
+                    @if (selectedEmployee.Tasks.Count == 0)
+                    {
+                        <div class="text-center py-4 border rounded bg-light">
+                            <p class="text-secondary m-0">No tasks currently assigned to this employee.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="list-group">
+                            @foreach (var task in selectedEmployee.Tasks)
+                            {
+                                var isOverdue = task.Status != TaskItemStatus.Completed && DateTime.Now > task.DueDate;
+                                <div class="list-group-item list-group-item-action p-3 mb-2 rounded border @(isOverdue || task.Status == TaskItemStatus.Delayed ? "border-danger bg-light-danger" : "")">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h6 class="fw-bold mb-0">@task.Title</h6>
+                                        <span class="badge-status @(task.Status == TaskItemStatus.Completed ? "badge-completed" : task.Status == TaskItemStatus.Delayed || isOverdue ? "badge-delayed" : task.Status == TaskItemStatus.InProgress ? "badge-inprogress" : "badge-todo")">
+                                            @(isOverdue && task.Status != TaskItemStatus.Delayed ? "OVERDUE" : task.Status.ToString())
+                                        </span>
+                                    </div>
+                                    <p class="text-secondary small mb-2">@task.Description</p>
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <span class="small text-muted"><i class="bi bi-calendar-event me-1"></i>Due: @task.DueDate.ToShortDateString()</span>
+                                        @if (task.Status == TaskItemStatus.Delayed && !string.IsNullOrEmpty(task.DelayReason))
+                                        {
+                                            <span class="small text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Delay Reason: @task.DelayReason</span>
+                                        }
+                                        else if (task.Status == TaskItemStatus.Completed && task.CompletedDate.HasValue)
+                                        {
+                                            <span class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>Done: @task.CompletedDate.Value.ToShortDateString()</span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-premium" @onclick="CloseDetailModal">Close Card</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (showDeleteModal && employeeToDelete != null)
+{
+    <div class="modal fade show d-block premium-modal" tabindex="-1" style="background-color: rgba(15,23,42,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0">
+                <div class="modal-header bg-light">
+                    <h5 class="modal-title fw-bold">Confirm Deletion</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4 text-center">
+                    <i class="bi bi-exclamation-triangle text-danger" style="font-size: 3rem;"></i>
+                    <h5 class="fw-bold mt-3">Are you sure?</h5>
+                    <p class="text-secondary">Do you really want to delete <strong>@employeeToDelete.Name</strong>? This action will unassign them from all their tasks, but will not delete the tasks.</p>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-premium-secondary" @onclick="CancelDelete">Cancel</button>
+                    <button type="button" class="btn btn-danger" @onclick="DeleteEmployee">Delete Employee</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Employee>? employees;
+    private Employee editingEmployee = new();
+    private Employee? selectedEmployee;
+    private Employee? employeeToDelete;
+
+    private bool showFormModal = false;
+    private bool showDetailModal = false;
+    private bool showDeleteModal = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEmployees();
+    }
+
+    private async Task LoadEmployees()
+    {
+        employees = await DbContext.Employees
+            .Include(e => e.Tasks)
+            .ToListAsync();
+    }
+
+    private string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "??";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0][0].ToString().ToUpper();
+        return (parts[0][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper();
+    }
+
+    private void OpenAddModal()
+    {
+        editingEmployee = new Employee();
+        showFormModal = true;
+    }
+
+    private void OpenEditModal(Employee employee)
+    {
+        editingEmployee = new Employee
+        {
+            Id = employee.Id,
+            Name = employee.Name,
+            Email = employee.Email,
+            Department = employee.Department
+        };
+        showFormModal = true;
+    }
+
+    private void CloseFormModal()
+    {
+        showFormModal = false;
+    }
+
+    private async Task SaveEmployee()
+    {
+        if (editingEmployee.Id == 0)
+        {
+            DbContext.Employees.Add(editingEmployee);
+        }
+        else
+        {
+            var existing = await DbContext.Employees.FindAsync(editingEmployee.Id);
+            if (existing != null)
+            {
+                existing.Name = editingEmployee.Name;
+                existing.Email = editingEmployee.Email;
+                existing.Department = editingEmployee.Department;
+                DbContext.Employees.Update(existing);
+            }
+        }
+
+        await DbContext.SaveChangesAsync();
+        await LoadEmployees();
+        showFormModal = false;
+    }
+
+    private void ViewEmployeeDetails(Employee employee)
+    {
+        selectedEmployee = employee;
+        showDetailModal = true;
+    }
+
+    private void CloseDetailModal()
+    {
+        showDetailModal = false;
+        selectedEmployee = null;
+    }
+
+    private void ConfirmDelete(Employee employee)
+    {
+        employeeToDelete = employee;
+        showDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        showDeleteModal = false;
+        employeeToDelete = null;
+    }
+
+    private async Task DeleteEmployee()
+    {
+        if (employeeToDelete != null)
+        {
+            DbContext.Employees.Remove(employeeToDelete);
+            await DbContext.SaveChangesAsync();
+            await LoadEmployees();
+        }
+        showDeleteModal = false;
+        employeeToDelete = null;
+    }
+}

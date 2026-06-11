@@ -1,0 +1,350 @@
+@page "/reports"
+@using Microsoft.EntityFrameworkCore
+@using TaskManagmentSystem.Data
+@using TaskManagmentSystem.Models
+@inject TaskDbContext DbContext
+
+<PageTitle>Analytics & Reports - TaskFlow</PageTitle>
+
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h2 fw-bold text-slate-800 m-0">Performance & Reports</h1>
+            <p class="text-secondary m-0">Track project completion health, team workload, and delay diagnostics.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <label for="deptFilter" class="small fw-bold text-uppercase text-muted m-0">Filter Department:</label>
+            <select id="deptFilter" class="form-select form-select-sm premium-input" style="width: 180px;" @onchange="FilterDepartment">
+                <option value="All">All Departments</option>
+                @foreach (var dept in departments)
+                {
+                    <option value="@dept">@dept</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <!-- Analytics Summary Cards -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-4">
+            <div class="glass-card stat-card-green h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Team On-Time Rate</span>
+                    <h2 class="fw-bold mt-1 mb-0">@teamOnTimeRate%</h2>
+                    <small class="text-muted">Target is > 85% completion on-time</small>
+                </div>
+                <div class="stat-icon stat-icon-green" style="font-size: 1.8rem;">
+                    <i class="bi bi-graph-up-arrow"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card stat-card-red h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Avg. Delay Duration</span>
+                    <h2 class="fw-bold mt-1 mb-0">@avgDelayDays.ToString("0.0") Days</h2>
+                    <small class="text-muted">Average resolving timeframe for blockers</small>
+                </div>
+                <div class="stat-icon stat-icon-red" style="font-size: 1.8rem;">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card stat-card-blue h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Active Workload</span>
+                    <h2 class="fw-bold mt-1 mb-0">@activeWorkloadTasks</h2>
+                    <small class="text-muted">Tasks in-flight / assigned to employees</small>
+                </div>
+                <div class="stat-icon stat-icon-blue" style="font-size: 1.8rem;">
+                    <i class="bi bi-people-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- Employee Performance Summary -->
+        <div class="col-12">
+            <div class="glass-card">
+                <h5 class="fw-bold mb-4"><i class="bi bi-award-fill text-warning me-2"></i>Employee Performance Summary</h5>
+                <div class="table-responsive">
+                    <table class="table premium-table">
+                        <thead>
+                            <tr>
+                                <th>Employee</th>
+                                <th>Department</th>
+                                <th>Assigned Tasks</th>
+                                <th>Completed On-Time</th>
+                                <th>Completed Late</th>
+                                <th>Pending / Active</th>
+                                <th>On-Time Completion Rate</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in employeeReports)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="stat-icon stat-icon-blue" style="width: 38px; height: 38px; font-size: 1rem; font-weight: bold; border-radius: 10px;">
+                                                @GetInitials(r.Name)
+                                            </div>
+                                            <div>
+                                                <h6 class="fw-bold mb-0">@r.Name</h6>
+                                                <small class="text-muted">@r.Email</small>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-light text-dark px-3 py-2 border">@r.Department</span>
+                                    </td>
+                                    <td><span class="fw-semibold">@r.TotalTasks</span></td>
+                                    <td>
+                                        <span class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i>@r.CompletedOnTime</span>
+                                    </td>
+                                    <td>
+                                        @if (r.CompletedLate > 0)
+                                        {
+                                            <span class="text-warning fw-bold"><i class="bi bi-exclamation-circle-fill me-1"></i>@r.CompletedLate</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">0</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge badge-inprogress">@r.Pending</span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="progress" style="width: 100px; height: 8px; border-radius: 4px;">
+                                                <div class="progress-bar @(r.OnTimeRate >= 80 ? "bg-success" : r.OnTimeRate >= 50 ? "bg-warning" : "bg-danger")" 
+                                                     role="progressbar" 
+                                                     style="width: @(r.OnTimeRate)%;" 
+                                                     aria-valuenow="@r.OnTimeRate" 
+                                                     aria-valuemin="0" 
+                                                     aria-valuemax="100">
+                                                </div>
+                                            </div>
+                                            <span class="fw-bold">@r.OnTimeRate%</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Operational Delay Analysis -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h5 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Delay & Timeline Overruns Log</h5>
+            <span class="badge bg-danger bg-opacity-10 text-danger px-3 py-2 rounded-pill fw-semibold small">Active Registry</span>
+        </div>
+
+        @if (delayedTasks == null || delayedTasks.Count == 0)
+        {
+            <div class="text-center py-5 text-success">
+                <i class="bi bi-shield-check" style="font-size: 3rem;"></i>
+                <h6 class="fw-bold mt-3">No Operational Bottlenecks</h6>
+                <p class="text-secondary small mb-0">No active tasks are currently experiencing delays or timeline overruns.</p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table premium-table">
+                    <thead>
+                        <tr>
+                            <th>Task Overrun Details</th>
+                            <th>Responsible Employee</th>
+                            <th>Due Date</th>
+                            <th>Overrun Duration</th>
+                            <th>Registered Cause / Reason</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var task in delayedTasks)
+                        {
+                            var daysOverdue = (DateTime.Now - task.DueDate).Days;
+                            if (task.Status == TaskItemStatus.Delayed && task.DelayDurationDays.HasValue)
+                            {
+                                daysOverdue = task.DelayDurationDays.Value;
+                            }
+                            <tr>
+                                <td>
+                                    <h6 class="fw-bold mb-1 text-slate-800">@task.Title</h6>
+                                    <p class="text-secondary small mb-0">@task.Description</p>
+                                </td>
+                                <td>
+                                    @if (task.AssignedEmployee != null)
+                                    {
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="stat-icon stat-icon-blue" style="width: 30px; height: 30px; font-size: 0.8rem; font-weight: bold; border-radius: 6px;">
+                                                @GetInitials(task.AssignedEmployee.Name)
+                                            </div>
+                                            <span class="fw-medium small">@task.AssignedEmployee.Name</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small italic">Unassigned</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="text-danger small fw-bold"><i class="bi bi-calendar-x me-1"></i>@task.DueDate.ToShortDateString()</span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-danger bg-opacity-10 text-danger px-2.5 py-1 fw-bold">
+                                        +@(daysOverdue > 0 ? daysOverdue : 0) Days Overrun
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2 text-danger small bg-danger bg-opacity-5 p-2 rounded border border-danger-subtle">
+                                        <i class="bi bi-exclamation-circle-fill"></i>
+                                        <span>@(string.IsNullOrEmpty(task.DelayReason) ? "No cause registered yet." : task.DelayReason)</span>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Employee> allEmployees = new();
+    private List<TaskItem> allTasks = new();
+    private List<string> departments = new();
+    private string selectedDept = "All";
+
+    // Calculated metrics
+    private int teamOnTimeRate = 100;
+    private double avgDelayDays = 0;
+    private int activeWorkloadTasks = 0;
+
+    private List<EmployeeReport> employeeReports = new();
+    private List<TaskItem> delayedTasks = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        allEmployees = await DbContext.Employees.Include(e => e.Tasks).ToListAsync();
+        allTasks = await DbContext.Tasks.Include(t => t.AssignedEmployee).ToListAsync();
+        
+        departments = allEmployees
+            .Select(e => e.Department)
+            .Where(d => !string.IsNullOrEmpty(d))
+            .Distinct()
+            .OrderBy(d => d)
+            .ToList();
+
+        CalculateMetrics();
+    }
+
+    private void CalculateMetrics()
+    {
+        // Filter elements based on selected department
+        var filteredEmployees = selectedDept == "All" 
+            ? allEmployees 
+            : allEmployees.Where(e => e.Department == selectedDept).ToList();
+
+        var filteredEmpIds = filteredEmployees.Select(e => e.Id).ToList();
+
+        var filteredTasks = selectedDept == "All"
+            ? allTasks
+            : allTasks.Where(t => t.AssignedEmployeeId.HasValue && filteredEmpIds.Contains(t.AssignedEmployeeId.Value)).ToList();
+
+        // 1. Team On-Time Rate
+        var completedTasks = filteredTasks.Where(t => t.Status == TaskItemStatus.Completed).ToList();
+        var onTimeCompletedCount = completedTasks.Count(t => t.CompletedDate <= t.DueDate);
+        teamOnTimeRate = completedTasks.Count > 0 
+            ? (int)Math.Round((double)onTimeCompletedCount / completedTasks.Count * 100) 
+            : 100;
+
+        // 2. Avg Delay Days (only for completed-late or actively delayed tasks)
+        var delayedItemsList = filteredTasks
+            .Where(t => t.Status == TaskItemStatus.Delayed || (t.Status != TaskItemStatus.Completed && DateTime.Now > t.DueDate) || (t.Status == TaskItemStatus.Completed && t.CompletedDate > t.DueDate))
+            .ToList();
+
+        if (delayedItemsList.Count > 0)
+        {
+            var totalDelay = delayedItemsList.Sum(t => {
+                if (t.DelayDurationDays.HasValue) return t.DelayDurationDays.Value;
+                if (t.Status == TaskItemStatus.Completed && t.CompletedDate.HasValue) return (t.CompletedDate.Value - t.DueDate).Days;
+                return (DateTime.Now - t.DueDate).Days;
+            });
+            avgDelayDays = (double)totalDelay / delayedItemsList.Count;
+        }
+        else
+        {
+            avgDelayDays = 0;
+        }
+
+        // 3. Active Workload
+        activeWorkloadTasks = filteredTasks.Count(t => t.Status == TaskItemStatus.Todo || t.Status == TaskItemStatus.InProgress);
+
+        // 4. Employee Reports
+        employeeReports = filteredEmployees.Select(e => {
+            var empTasks = e.Tasks;
+            var empCompleted = empTasks.Where(t => t.Status == TaskItemStatus.Completed).ToList();
+            var empOnTime = empCompleted.Count(t => t.CompletedDate <= t.DueDate);
+            
+            return new EmployeeReport
+            {
+                Name = e.Name,
+                Email = e.Email,
+                Department = e.Department,
+                TotalTasks = empTasks.Count,
+                CompletedOnTime = empOnTime,
+                CompletedLate = empCompleted.Count - empOnTime,
+                Pending = empTasks.Count(t => t.Status == TaskItemStatus.Todo || t.Status == TaskItemStatus.InProgress || t.Status == TaskItemStatus.Delayed),
+                OnTimeRate = empCompleted.Count > 0 ? (int)Math.Round((double)empOnTime / empCompleted.Count * 100) : 100
+            };
+        }).OrderByDescending(r => r.OnTimeRate).ToList();
+
+        // 5. Overrun Logs
+        delayedTasks = filteredTasks
+            .Where(t => t.Status == TaskItemStatus.Delayed || (t.Status != TaskItemStatus.Completed && DateTime.Now > t.DueDate))
+            .OrderBy(t => t.DueDate)
+            .ToList();
+    }
+
+    private void FilterDepartment(ChangeEventArgs e)
+    {
+        selectedDept = e.Value?.ToString() ?? "All";
+        CalculateMetrics();
+    }
+
+    private string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "??";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 1) return parts[0][0].ToString().ToUpper();
+        return (parts[0][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper();
+    }
+
+    private class EmployeeReport
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string Department { get; set; } = string.Empty;
+        public int TotalTasks { get; set; }
+        public int CompletedOnTime { get; set; }
+        public int CompletedLate { get; set; }
+        public int Pending { get; set; }
+        public int OnTimeRate { get; set; }
+    }
+}

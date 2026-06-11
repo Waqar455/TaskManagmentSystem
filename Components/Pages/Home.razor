@@ -1,0 +1,219 @@
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@using TaskManagmentSystem.Data
+@using TaskManagmentSystem.Models
+@inject TaskDbContext DbContext
+
+<PageTitle>Dashboard - TaskFlow</PageTitle>
+
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="mb-4">
+        <h1 class="h2 fw-bold text-slate-800 m-0">TaskFlow Control Center</h1>
+        <p class="text-secondary m-0">Overview of project statuses, tracking timelines, and operational delays.</p>
+    </div>
+
+    <!-- Alert for Delays -->
+    @if (delayedTasksCount > 0)
+    {
+        <div class="delayed-banner p-3 mb-4 d-flex align-items-center justify-content-between">
+            <div class="d-flex align-items-center gap-3">
+                <div class="fs-3"><i class="bi bi-exclamation-octagon-fill"></i></div>
+                <div>
+                    <h6 class="fw-bold mb-1">Operational Delays Detected</h6>
+                    <p class="mb-0 small text-danger-emphasis">There are @delayedTasksCount task(s) currently flagged as delayed or overdue. Ensure delay logs are updated.</p>
+                </div>
+            </div>
+            <a href="tasks" class="btn btn-sm btn-danger px-3">Review Delays</a>
+        </div>
+    }
+
+    <!-- Stat Cards (KPIs) -->
+    <div class="row g-4 mb-4">
+        <div class="col-xl-3 col-sm-6">
+            <div class="glass-card stat-card-blue h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Total Tasks</span>
+                    <h2 class="fw-bold mt-1 mb-0">@totalTasks</h2>
+                </div>
+                <div class="stat-icon stat-icon-blue">
+                    <i class="bi bi-list-task"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="glass-card stat-card-yellow h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">In Progress</span>
+                    <h2 class="fw-bold mt-1 mb-0">@inProgressTasks</h2>
+                </div>
+                <div class="stat-icon stat-icon-yellow">
+                    <i class="bi bi-arrow-repeat"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="glass-card stat-card-green h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Completed</span>
+                    <h2 class="fw-bold mt-1 mb-0">@completedTasks</h2>
+                </div>
+                <div class="stat-icon stat-icon-green">
+                    <i class="bi bi-check2-all"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="glass-card stat-card-red h-100 d-flex justify-content-between align-items-center">
+                <div>
+                    <span class="text-muted small fw-bold text-uppercase">Delayed/Overdue</span>
+                    <h2 class="fw-bold mt-1 mb-0">@delayedTasksCount</h2>
+                </div>
+                <div class="stat-icon stat-icon-red">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Delayed Tasks & Reasons -->
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Active Delays Registry</h5>
+                    <span class="badge bg-danger bg-opacity-10 text-danger px-2.5 py-1 fw-semibold small">Attention Required</span>
+                </div>
+
+                @if (delayedTasks == null || delayedTasks.Count == 0)
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-emoji-smile text-success" style="font-size: 3rem;"></i>
+                        <h6 class="fw-bold mt-3">All Clear!</h6>
+                        <p class="text-secondary small mb-0">No delays reported. All operations are running within timelines.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="list-group list-group-flush">
+                        @foreach (var task in delayedTasks)
+                        {
+                            <div class="list-group-item px-0 py-3 bg-transparent border-bottom">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <h6 class="fw-bold mb-1 text-slate-800">@task.Title</h6>
+                                        <p class="text-muted small mb-2">@task.Description</p>
+                                        
+                                        <!-- Delay Info -->
+                                        <div class="p-2.5 rounded bg-light border border-danger-subtle d-inline-flex flex-wrap align-items-center gap-2 text-danger small">
+                                            <i class="bi bi-chat-left-quote-fill"></i>
+                                            <span class="fw-semibold">Reason:</span>
+                                            <span>@(string.IsNullOrEmpty(task.DelayReason) ? "No reason specified" : task.DelayReason)</span>
+                                            @if (task.DelayDurationDays.HasValue)
+                                            {
+                                                <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-2">+@task.DelayDurationDays.Value Days</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="text-end small">
+                                        <span class="d-block text-muted">Assignee</span>
+                                        <span class="fw-bold text-slate-800">@(task.AssignedEmployee?.Name ?? "Unassigned")</span>
+                                        <span class="d-block text-danger small mt-1"><i class="bi bi-calendar-x"></i> Due: @task.DueDate.ToShortDateString()</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Upcoming Deadlines -->
+        <div class="col-lg-5">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-4"><i class="bi bi-hourglass-split text-primary me-2"></i>Upcoming Deadlines</h5>
+                
+                @if (upcomingTasks == null || upcomingTasks.Count == 0)
+                {
+                    <div class="text-center py-5">
+                        <i class="bi bi-calendar-check text-muted" style="font-size: 3rem;"></i>
+                        <p class="text-secondary small mt-3">No upcoming deadlines within the next 7 days.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr class="text-muted small">
+                                    <th>Task</th>
+                                    <th>Assignee</th>
+                                    <th>Due Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var task in upcomingTasks)
+                                {
+                                    var daysLeft = (task.DueDate - DateTime.Today).Days;
+                                    <tr>
+                                        <td>
+                                            <div class="fw-bold small text-truncate" style="max-width: 150px;">@task.Title</div>
+                                        </td>
+                                        <td>
+                                            <span class="small">@(task.AssignedEmployee?.Name ?? "Unassigned")</span>
+                                        </td>
+                                        <td>
+                                            <span class="badge @(daysLeft <= 2 ? "bg-warning text-dark" : "bg-light text-dark") small">
+                                                @task.DueDate.ToShortDateString() (@daysLeft d)
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int totalTasks = 0;
+    private int inProgressTasks = 0;
+    private int completedTasks = 0;
+    private int delayedTasksCount = 0;
+
+    private List<TaskItem> delayedTasks = new();
+    private List<TaskItem> upcomingTasks = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardStats();
+    }
+
+    private async Task LoadDashboardStats()
+    {
+        var allTasks = await DbContext.Tasks
+            .Include(t => t.AssignedEmployee)
+            .ToListAsync();
+
+        totalTasks = allTasks.Count;
+        inProgressTasks = allTasks.Count(t => t.Status == TaskItemStatus.InProgress);
+        completedTasks = allTasks.Count(t => t.Status == TaskItemStatus.Completed);
+        
+        // Count delayed: Explicitly marked as Delayed, or is past due date and not completed
+        delayedTasksCount = allTasks.Count(t => t.Status == TaskItemStatus.Delayed || (t.Status != TaskItemStatus.Completed && DateTime.Now > t.DueDate));
+
+        delayedTasks = allTasks
+            .Where(t => t.Status == TaskItemStatus.Delayed || (t.Status != TaskItemStatus.Completed && DateTime.Now > t.DueDate))
+            .OrderBy(t => t.DueDate)
+            .ToList();
+
+        upcomingTasks = allTasks
+            .Where(t => t.Status != TaskItemStatus.Completed && t.Status != TaskItemStatus.Delayed && DateTime.Now <= t.DueDate && (t.DueDate - DateTime.Today).Days <= 7)
+            .OrderBy(t => t.DueDate)
+            .Take(5)
+            .ToList();
+    }
+}
